@@ -79,8 +79,9 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 			config: b.config,
 			client: b.client,
 		},
-		&StepWaitForInstallation{
+		&StepWaitForVMShutdown{
 			Config: b.config,
+			Client: b.client,
 		},
 	)
 

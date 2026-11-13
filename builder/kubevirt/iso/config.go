@@ -98,10 +98,21 @@ type Config struct {
 	// BootWait is the amount of time to wait before sending the boot command.
 	// This is useful if the VM takes some time to boot and be ready to accept keystrokes.
 	BootWait time.Duration `mapstructure:"boot_wait" required:"false"`
-	// InstallationWaitTimeout is the amount of time to wait for the installation to be completed.
-	// It is required when no communicator is configured, since the builder has no other way
-	// to know when the installation has finished. With a communicator, the builder connects
-	// to the VM once this time has elapsed.
+	// InstallationWaitTimeout is the maximum time to wait for the installation to complete.
+	// Required when no communicator is configured.
+	//
+	// Without a communicator, the installation must power off the VM when it
+	// completes. Therefore, it is recommended an explicit shutdown command at
+	// the of the installation (e.g. `poweroff` in a kickstart file, or
+	// `shutdown /s` at the end of a Windows unattended setup). The temporary VM
+	// uses the `RerunOnFailure` run strategy, so a Failed guest is restarted.
+	// The installation can reboot the VM as many times as needed without ending
+	// the wait. A VM that stays Running does not end the wait. Only a clean
+	// power off ends the wait. The build fails if the VM has not powered off
+	// within this timeout.
+	//
+	// When a communicator is configured, this field is ignored: the
+	// communicator's own retry loop detects when the OS is ready.
 	InstallationWaitTimeout time.Duration `mapstructure:"installation_wait_timeout" required:"false"`
 
 	// Deprecated: use ssh_port.
@@ -161,6 +172,9 @@ func (c *Config) Prepare(raws ...interface{}) ([]string, error) {
 		errs = packersdk.MultiErrorAppend(errs, errors.New("installation_wait_timeout must not be negative"))
 	case c.InstallationWaitTimeout == 0 && c.Comm.Type == "none":
 		errs = packersdk.MultiErrorAppend(errs, errors.New("installation_wait_timeout must be set when no communicator is configured"))
+	case c.InstallationWaitTimeout > 0 && c.Comm.Type != "none":
+		warnings = append(warnings, "installation_wait_timeout is ignored when a communicator is configured; "+
+			"increase ssh_timeout or winrm_timeout to cover the full installation time")
 	}
 
 	networkNames := make(map[string]bool, len(c.Networks))

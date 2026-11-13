@@ -30,7 +30,8 @@ func virtualMachine(
 	mediaLabel,
 	virtioContainerImage string,
 	networks []Network,
-	storage common.StorageConfig) *v1.VirtualMachine {
+	storage common.StorageConfig,
+	runStrategy v1.VirtualMachineRunStrategy) *v1.VirtualMachine {
 	var disks []v1.Disk
 	var volumes []v1.Volume
 
@@ -69,7 +70,7 @@ func virtualMachine(
 			Namespace: namespace,
 		},
 		Spec: v1.VirtualMachineSpec{
-			RunStrategy: ptr.To(v1.RunStrategyAlways),
+			RunStrategy: ptr.To(runStrategy),
 			Instancetype: &v1.InstancetypeMatcher{
 				Kind: instanceTypeKind,
 				Name: instanceType,

@@ -12,6 +12,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/types"
 
+	v1 "kubevirt.io/api/core/v1"
 	"kubevirt.io/client-go/kubecli"
 )
 
@@ -32,6 +33,13 @@ func (s *StepCreateVirtualMachine) Run(ctx context.Context, state multistep.Stat
 		return kubevirtcommon.Halt(state, fmt.Errorf("OS type of '%s' is not supported, set 'linux' or 'windows'", osType))
 	}
 
+	// Without a communicator, the guest powering off is the signal that the
+	// installation finished, so KubeVirt must not restart a cleanly stopped VM.
+	runStrategy := v1.RunStrategyAlways
+	if s.Config.Comm.Type == "none" {
+		runStrategy = v1.RunStrategyRerunOnFailure
+	}
+
 	vm := virtualMachine(
 		s.Config.Name,
 		s.RootDiskName,
@@ -47,7 +55,8 @@ func (s *StepCreateVirtualMachine) Run(ctx context.Context, state multistep.Stat
 		s.Config.MediaLabel,
 		s.Config.VirtIOContainerImage,
 		s.Config.Networks,
-		s.Config.StorageConfig)
+		s.Config.StorageConfig,
+		runStrategy)
 
 	uid, err := kubevirtcommon.CreateVirtualMachine(ctx, state, s.Client, vm)
 	s.uid = uid
