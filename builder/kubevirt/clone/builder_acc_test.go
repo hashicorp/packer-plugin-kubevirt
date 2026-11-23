@@ -53,6 +53,10 @@ source "kubevirt-clone" "test" {
   instance_type = "%s"
   preference    = "%s"
 
+  labels = {
+    "packer.io/acceptance-test" = "true"
+  }
+
   networks {
     name = "default"
 
@@ -141,12 +145,23 @@ func runCloneAccTest(t *testing.T, testName, namespace, template, sourceDVName, 
 			if err := kubevirttest.CheckLogsFromProvisioner(logfile); err != nil {
 				return err
 			}
-			if err := kubevirttest.CheckDataVolume(client, namespace, cloneName); err != nil {
+			dataVolume, err := kubevirttest.CheckDataVolume(client, namespace, cloneName)
+			if err != nil {
 				return err
 			}
-			if err := kubevirttest.CheckDataSourceLabels(client, namespace, cloneName, map[string]string{
+			dataSource, err := kubevirttest.CheckDataSource(client, namespace, cloneName)
+			if err != nil {
+				return err
+			}
+			if err := kubevirttest.CheckLabels(dataVolume, map[string]string{
+				"packer.io/acceptance-test": "true",
+			}); err != nil {
+				return err
+			}
+			if err := kubevirttest.CheckLabels(dataSource, map[string]string{
 				"instancetype.kubevirt.io/default-instancetype": instanceType,
 				"instancetype.kubevirt.io/default-preference":   preference,
+				"packer.io/acceptance-test":                     "true",
 			}); err != nil {
 				return err
 			}

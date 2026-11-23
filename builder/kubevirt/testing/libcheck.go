@@ -6,7 +6,10 @@ package testing
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
+	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,25 +32,36 @@ func CheckLogsFromProvisioner(logfile string) error {
 	return nil
 }
 
-func CheckDataVolume(client kubecli.KubevirtClient, namespace, name string) error {
+func CheckDataVolume(client kubecli.KubevirtClient, namespace, name string) (*cdiv1.DataVolume, error) {
 	dataVolume, err := client.CdiClient().CdiV1beta1().DataVolumes(namespace).Get(context.Background(), name, metav1.GetOptions{})
 	if err != nil {
-		return fmt.Errorf("failed to get DataVolume %s/%s: %w", namespace, name, err)
+		return nil, fmt.Errorf("failed to get DataVolume %s/%s: %w", namespace, name, err)
 	}
 	if dataVolume.Status.Phase != cdiv1.Succeeded {
-		return fmt.Errorf("expected DataVolume %s/%s phase to be Succeeded, got %s", namespace, name, dataVolume.Status.Phase)
+		return nil, fmt.Errorf("expected DataVolume %s/%s phase to be Succeeded, got %s", namespace, name, dataVolume.Status.Phase)
 	}
-	return nil
+	return dataVolume, nil
 }
 
-func CheckDataSourceLabels(client kubecli.KubevirtClient, namespace, name string, labels map[string]string) error {
+func CheckDataSource(client kubecli.KubevirtClient, namespace, name string) (*cdiv1.DataSource, error) {
 	dataSource, err := client.CdiClient().CdiV1beta1().DataSources(namespace).Get(context.Background(), name, metav1.GetOptions{})
 	if err != nil {
-		return fmt.Errorf("failed to get DataSource %s/%s: %w", namespace, name, err)
+		return nil, fmt.Errorf("failed to get DataSource %s/%s: %w", namespace, name, err)
 	}
-	for key, value := range labels {
-		if dataSource.Labels[key] != value {
-			return fmt.Errorf("expected DataSource %s/%s label %s to be %s, got %s", namespace, name, key, value, dataSource.Labels[key])
+	return dataSource, nil
+}
+
+// The kind comes from the Go type, as typed clients return an empty TypeMeta.
+func CheckLabels(obj metav1.Object, expected map[string]string) error {
+	kind := reflect.TypeOf(obj).Elem().Name()
+	labels := obj.GetLabels()
+	for _, key := range slices.Sorted(maps.Keys(expected)) {
+		got, ok := labels[key]
+		if !ok {
+			return fmt.Errorf("expected %s %s/%s to have label %s=%q, but it is missing", kind, obj.GetNamespace(), obj.GetName(), key, expected[key])
+		}
+		if got != expected[key] {
+			return fmt.Errorf("expected %s %s/%s label %s to be %q, got %q", kind, obj.GetNamespace(), obj.GetName(), key, expected[key], got)
 		}
 	}
 	return nil
