@@ -24,7 +24,7 @@ const (
 	testFedoraNamespacePrefix = "packer-acc-fedora-"
 	testFedoraISOName         = "fedora-45-x86-64-iso"
 	testFedoraISOURL          = "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Server/x86_64/iso/Fedora-Server-dvd-x86_64-45-1.4.iso"
-	testFedoraISOSize         = "3Gi"
+	testFedoraISOSize         = "5Gi"
 	testFedoraImageName       = "fedora-acc-test"
 	testFedoraInstanceType    = "o1.medium"
 	testFedoraPreference      = "fedora"
@@ -63,6 +63,10 @@ source "kubevirt-iso" "fedora" {
   instance_type = "{{ .InstanceType }}"
   preference    = "{{ .Preference }}"
   os_type       = "linux"
+
+  labels = {
+    "packer.io/acceptance-test" = "true"
+  }
 
   media_content = {
   {{- range $name, $content := .MediaContent }}
@@ -110,6 +114,10 @@ source "kubevirt-iso" "ubuntu" {
   preference    = "{{ .Preference }}"
   os_type       = "linux"
 
+  labels = {
+    "packer.io/acceptance-test" = "true"
+  }
+
   media_content = {
   {{- range $name, $content := .MediaContent }}
     "{{ $name }}" = <<-EOF
@@ -156,6 +164,10 @@ source "kubevirt-iso" "windows" {
   instance_type = "{{ .InstanceType }}"
   preference    = "{{ .Preference }}"
   os_type       = "windows"
+
+  labels = {
+    "packer.io/acceptance-test" = "true"
+  }
 
   media_content = {
   {{- range $name, $content := .MediaContent }}
@@ -315,12 +327,23 @@ func runISOAccTest(t *testing.T, name, namespace, template, isoName, isoURL, iso
 			if err := kubevirttest.CheckLogsFromProvisioner(logfile); err != nil {
 				return err
 			}
-			if err := kubevirttest.CheckDataVolume(client, namespace, imageName); err != nil {
+			dataVolume, err := kubevirttest.CheckDataVolume(client, namespace, imageName)
+			if err != nil {
 				return err
 			}
-			if err := kubevirttest.CheckDataSourceLabels(client, namespace, imageName, map[string]string{
+			dataSource, err := kubevirttest.CheckDataSource(client, namespace, imageName)
+			if err != nil {
+				return err
+			}
+			if err := kubevirttest.CheckLabels(dataVolume, map[string]string{
+				"packer.io/acceptance-test": "true",
+			}); err != nil {
+				return err
+			}
+			if err := kubevirttest.CheckLabels(dataSource, map[string]string{
 				"instancetype.kubevirt.io/default-instancetype": instanceType,
 				"instancetype.kubevirt.io/default-preference":   preference,
+				"packer.io/acceptance-test":                     "true",
 			}); err != nil {
 				return err
 			}
