@@ -174,7 +174,9 @@ Spec: v1.VirtualMachineSpec{
     DataVolumeTemplates: []v1.DataVolumeTemplateSpec{
         {
             ObjectMeta: metav1.ObjectMeta{
-                Name: name + "-rootdisk",
+                // Unique per build (common.RootDiskName) so that KubeVirt cannot
+                // adopt a pre-existing volume instead of creating a fresh disk.
+                Name: rootDiskName,
             },
             Spec: cdiv1.DataVolumeSpec{
                 PVC: common.PersistentVolumeClaimSpec(diskSize, ...),

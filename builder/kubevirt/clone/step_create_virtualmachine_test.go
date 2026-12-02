@@ -34,6 +34,7 @@ var _ = Describe("StepCreateVirtualMachine", func() {
 		name                  = "test-vm"
 		sourceVolumeName      = "source-dv"
 		sourceVolumeNamespace = "source-ns"
+		rootDisk              = "test-vm-rootdisk-abcdefgh"
 	)
 
 	var (
@@ -85,7 +86,8 @@ var _ = Describe("StepCreateVirtualMachine", func() {
 				SourceVolumeName:      sourceVolumeName,
 				SourceVolumeNamespace: sourceVolumeNamespace,
 			},
-			Client: virtClient,
+			Client:       virtClient,
+			RootDiskName: rootDisk,
 		}
 	})
 
@@ -111,7 +113,17 @@ var _ = Describe("StepCreateVirtualMachine", func() {
 
 			Expect((*created).Spec.DataVolumeTemplates).To(HaveLen(1))
 			dvt := (*created).Spec.DataVolumeTemplates[0]
-			Expect(dvt.Name).To(Equal(name + "-rootdisk"))
+			Expect(dvt.Name).To(Equal(rootDisk))
+
+			var rootDiskVolume *v1.Volume
+			for i, vol := range (*created).Spec.Template.Spec.Volumes {
+				if vol.Name == "rootdisk" {
+					rootDiskVolume = &(*created).Spec.Template.Spec.Volumes[i]
+				}
+			}
+
+			Expect(rootDiskVolume).NotTo(BeNil())
+			Expect(rootDiskVolume.DataVolume.Name).To(Equal(rootDisk))
 			Expect(dvt.Spec.Source.PVC).NotTo(BeNil())
 			Expect(dvt.Spec.Source.PVC.Name).To(Equal(sourceVolumeName))
 			Expect(dvt.Spec.Source.PVC.Namespace).To(Equal(sourceVolumeNamespace))

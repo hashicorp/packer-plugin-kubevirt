@@ -17,6 +17,7 @@ import (
 
 func virtualMachine(
 	name,
+	rootDiskName,
 	namespace,
 	sourceVolumeName,
 	sourceVolumeNamespace,
@@ -65,7 +66,7 @@ func virtualMachine(
 				Kind: preferenceKind,
 				Name: preferenceName,
 			},
-			DataVolumeTemplates: dataVolumeTemplate(name, sourceVolumeName, sourceVolumeNamespace, diskSize, storage),
+			DataVolumeTemplates: dataVolumeTemplate(rootDiskName, sourceVolumeName, sourceVolumeNamespace, diskSize, storage),
 			Template: &v1.VirtualMachineInstanceTemplateSpec{
 				Spec: v1.VirtualMachineInstanceSpec{
 					Networks: vmNetworks,
@@ -75,7 +76,7 @@ func virtualMachine(
 							Disks:      getVirtualMachineDisks(hasMedia, diskBus),
 						},
 					},
-					Volumes: getVirtualMachineVolumes(name, mediaLabel, hasMedia),
+					Volumes: getVirtualMachineVolumes(rootDiskName, name, mediaLabel, hasMedia),
 				},
 			},
 		},
@@ -106,13 +107,13 @@ func getVirtualMachineDisks(hasMedia bool, diskBus string) []v1.Disk {
 	return disks
 }
 
-func getVirtualMachineVolumes(name, mediaLabel string, hasMedia bool) []v1.Volume {
+func getVirtualMachineVolumes(rootDiskName, name, mediaLabel string, hasMedia bool) []v1.Volume {
 	volumes := []v1.Volume{
 		{
 			Name: "rootdisk",
 			VolumeSource: v1.VolumeSource{
 				DataVolume: &v1.DataVolumeSource{
-					Name: name + "-rootdisk",
+					Name: rootDiskName,
 				},
 			},
 		},
@@ -134,11 +135,11 @@ func getVirtualMachineVolumes(name, mediaLabel string, hasMedia bool) []v1.Volum
 	return volumes
 }
 
-func dataVolumeTemplate(name, sourceVolumeName, sourceVolumeNamespace, diskSize string, storage kubevirtcommon.StorageConfig) []v1.DataVolumeTemplateSpec {
+func dataVolumeTemplate(rootDiskName, sourceVolumeName, sourceVolumeNamespace, diskSize string, storage kubevirtcommon.StorageConfig) []v1.DataVolumeTemplateSpec {
 	return []v1.DataVolumeTemplateSpec{
 		{
 			ObjectMeta: metav1.ObjectMeta{
-				Name: name + "-rootdisk",
+				Name: rootDiskName,
 			},
 			Spec: cdiv1.DataVolumeSpec{
 				PVC: kubevirtcommon.PersistentVolumeClaimSpec(diskSize, storage.StorageClassName, storage.AccessMode, storage.VolumeMode),

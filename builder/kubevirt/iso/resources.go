@@ -17,6 +17,7 @@ import (
 
 func virtualMachine(
 	name,
+	rootDiskName,
 	namespace,
 	isoVolumeName,
 	diskSize,
@@ -46,12 +47,12 @@ func virtualMachine(
 
 	if osType == "linux" {
 		disks = getLinuxVirtualMachineDisks(diskBus)
-		volumes = getLinuxVirtualMachineVolumes(name, isoVolumeName, mediaLabel)
+		volumes = getLinuxVirtualMachineVolumes(rootDiskName, name, isoVolumeName, mediaLabel)
 	}
 
 	if osType == "windows" {
 		disks = getWindowsVirtualMachineDisks()
-		volumes = getWindowsVirtualMachineVolumes(name, isoVolumeName, virtioContainerImage)
+		volumes = getWindowsVirtualMachineVolumes(rootDiskName, name, isoVolumeName, virtioContainerImage)
 	}
 
 	for i, n := range networks {
@@ -80,7 +81,7 @@ func virtualMachine(
 			DataVolumeTemplates: []v1.DataVolumeTemplateSpec{
 				{
 					ObjectMeta: metav1.ObjectMeta{
-						Name: name + "-rootdisk",
+						Name: rootDiskName,
 					},
 					Spec: cdiv1.DataVolumeSpec{
 						PVC: common.PersistentVolumeClaimSpec(diskSize, storage.StorageClassName, storage.AccessMode, storage.VolumeMode),
@@ -142,7 +143,7 @@ func getLinuxVirtualMachineDisks(diskBus string) []v1.Disk {
 	}
 }
 
-func getLinuxVirtualMachineVolumes(name, isoVolumeName, mediaLabel string) []v1.Volume {
+func getLinuxVirtualMachineVolumes(rootDiskName, name, isoVolumeName, mediaLabel string) []v1.Volume {
 	if mediaLabel == "" {
 		mediaLabel = common.DefaultMediaLabel
 	}
@@ -160,7 +161,7 @@ func getLinuxVirtualMachineVolumes(name, isoVolumeName, mediaLabel string) []v1.
 			Name: "rootdisk",
 			VolumeSource: v1.VolumeSource{
 				DataVolume: &v1.DataVolumeSource{
-					Name: name + "-rootdisk",
+					Name: rootDiskName,
 				},
 			},
 		},
@@ -218,7 +219,7 @@ func getWindowsVirtualMachineDisks() []v1.Disk {
 	}
 }
 
-func getWindowsVirtualMachineVolumes(name, isoVolumeName, virtioContainerImage string) []v1.Volume {
+func getWindowsVirtualMachineVolumes(rootDiskName, name, isoVolumeName, virtioContainerImage string) []v1.Volume {
 	if virtioContainerImage == "" {
 		virtioContainerImage = DefaultVirtIOContainerImage
 	}
@@ -236,7 +237,7 @@ func getWindowsVirtualMachineVolumes(name, isoVolumeName, virtioContainerImage s
 			Name: "rootdisk",
 			VolumeSource: v1.VolumeSource{
 				DataVolume: &v1.DataVolumeSource{
-					Name: name + "-rootdisk",
+					Name: rootDiskName,
 				},
 			},
 		},

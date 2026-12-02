@@ -17,8 +17,11 @@ import (
 )
 
 type StepCreateBootableVolume struct {
-	Config        BuilderConfig
-	Client        kubecli.KubevirtClient
+	Config BuilderConfig
+	Client kubecli.KubevirtClient
+	// RootDiskName is the name of the temporary VM's root disk DataVolume,
+	// which the bootable volume is cloned from.
+	RootDiskName  string
 	GeneratedData *packerbuilderdata.GeneratedData
 }
 
@@ -27,7 +30,7 @@ func (s *StepCreateBootableVolume) Run(ctx context.Context, state multistep.Stat
 	name := s.Config.Name
 	namespace := s.Config.Namespace
 
-	cloneVolume := cloneVolume(name, namespace, s.Config.DiskSize, s.Config.StorageClassName, s.Config.AccessMode, s.Config.VolumeMode, s.Config.Labels)
+	cloneVolume := cloneVolume(name, namespace, s.RootDiskName, s.Config.DiskSize, s.Config.StorageClassName, s.Config.AccessMode, s.Config.VolumeMode, s.Config.Labels)
 	sourceVolume := sourceVolume(name, namespace, s.Config.InstanceType, s.Config.InstanceTypeKind, s.Config.Preference, s.Config.PreferenceKind, s.Config.Labels)
 
 	ui.Sayf("Creating a new bootable volume (%s/%s)...", namespace, name)
