@@ -231,9 +231,9 @@ func (c *BuilderConfig) validateKubeConfig() []error {
 func (c *BuilderConfig) validateDisks() []error {
 	var errs []error
 
-	if rootDisk := c.Name + "-rootdisk"; len(rootDisk) > validation.DNS1123SubdomainMaxLength {
-		errs = append(errs, fmt.Errorf("name is too long: the root disk DataVolume %q must be no more than %d characters",
-			rootDisk, validation.DNS1123SubdomainMaxLength))
+	if maxName := validation.DNS1123SubdomainMaxLength - rootDiskNameExtraLength; len(c.Name) > maxName {
+		errs = append(errs, fmt.Errorf("name is too long: the root disk DataVolume name adds %d characters to name and must be no more than %d characters, so name must be no more than %d characters",
+			rootDiskNameExtraLength, validation.DNS1123SubdomainMaxLength, maxName))
 	}
 
 	if c.DiskSize == "" {

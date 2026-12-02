@@ -70,18 +70,9 @@ var _ = Describe("Config", func() {
 			Entry("rejects source and target referring to the same volume",
 				map[string]interface{}{"source_volume_name": "fedora-clone"},
 				"source_volume_name and name cannot refer to the same volume in the same namespace"),
-			Entry("rejects source equal to the temporary disk name in the same namespace",
-				map[string]interface{}{"source_volume_name": "fedora-clone-rootdisk"},
-				"source_volume_name cannot equal the temporary disk name"),
 			Entry("allows same name in different namespaces",
 				map[string]interface{}{
 					"source_volume_name":      "fedora-clone",
-					"source_volume_namespace": "other-ns",
-				},
-				""),
-			Entry("allows temporary disk name as source in a different namespace",
-				map[string]interface{}{
-					"source_volume_name":      "fedora-clone-rootdisk",
 					"source_volume_namespace": "other-ns",
 				},
 				""),

@@ -15,6 +15,8 @@ import (
 
 	"github.com/hashicorp/packer-plugin-sdk/acctest"
 
+	kubevirtcommon "github.com/hashicorp/packer-plugin-kubevirt/builder/kubevirt/common"
+
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -183,8 +185,14 @@ func CleanupBootableVolume(client kubecli.KubevirtClient, namespace, name string
 	_ = cdi.DataSources(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 	_ = cdi.DataVolumes(namespace).Delete(ctx, name, metav1.DeleteOptions{})
 
-	rootDisk := name + "-rootdisk"
-	_ = cdi.DataVolumes(namespace).Delete(ctx, rootDisk, metav1.DeleteOptions{})
+	// The root disk name is randomised per build, so find it by prefix.
+	if dvs, err := cdi.DataVolumes(namespace).List(ctx, metav1.ListOptions{}); err == nil {
+		for _, dv := range dvs.Items {
+			if strings.HasPrefix(dv.Name, kubevirtcommon.RootDiskNamePrefix(name)) {
+				_ = cdi.DataVolumes(namespace).Delete(ctx, dv.Name, metav1.DeleteOptions{})
+			}
+		}
+	}
 }
 
 // CleanupDataVolume deletes a DataVolume and its PVC.

@@ -18,6 +18,9 @@ import (
 type StepCreateVirtualMachine struct {
 	Config Config
 	Client kubecli.KubevirtClient
+	// RootDiskName is the unique name of the temporary VM's root disk
+	// DataVolume. See kubevirtcommon.RootDiskName.
+	RootDiskName string
 
 	created bool
 	uid     types.UID
@@ -31,6 +34,7 @@ func (s *StepCreateVirtualMachine) Run(ctx context.Context, state multistep.Stat
 
 	vm := virtualMachine(
 		s.Config.Name,
+		s.RootDiskName,
 		s.Config.Namespace,
 		s.Config.IsoVolumeName,
 		s.Config.DiskSize,

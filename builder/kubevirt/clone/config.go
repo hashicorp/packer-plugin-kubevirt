@@ -111,13 +111,8 @@ func (c *Config) Prepare(raws ...interface{}) ([]string, error) {
 		errs = packersdk.MultiErrorAppend(errs, kubevirtcommon.ValidateName("source_volume_namespace", c.SourceVolumeNamespace, validation.IsDNS1123Label)...)
 	}
 
-	if c.SourceVolumeNamespace == c.Namespace {
-		if c.SourceVolumeName == c.Name {
-			errs = packersdk.MultiErrorAppend(errs, errors.New("source_volume_name and name cannot refer to the same volume in the same namespace"))
-		}
-		if c.SourceVolumeName == c.Name+"-rootdisk" {
-			errs = packersdk.MultiErrorAppend(errs, errors.New("source_volume_name cannot equal the temporary disk name (name-rootdisk) in the same namespace"))
-		}
+	if c.SourceVolumeNamespace == c.Namespace && c.SourceVolumeName == c.Name {
+		errs = packersdk.MultiErrorAppend(errs, errors.New("source_volume_name and name cannot refer to the same volume in the same namespace"))
 	}
 
 	networkNames := make(map[string]bool, len(c.Networks))

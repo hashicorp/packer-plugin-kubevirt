@@ -31,6 +31,7 @@ var _ = Describe("StepCreateBootableVolume", func() {
 	const (
 		namespace = "test-ns"
 		name      = "boot-dv"
+		rootDisk  = "boot-dv-rootdisk-abcdefgh"
 	)
 
 	var (
@@ -67,6 +68,7 @@ var _ = Describe("StepCreateBootableVolume", func() {
 				Preference:   "fedora",
 			},
 			Client:        virtClient,
+			RootDiskName:  rootDisk,
 			GeneratedData: &packerbuilderdata.GeneratedData{State: state},
 		}
 	})
@@ -164,7 +166,7 @@ var _ = Describe("StepCreateBootableVolume", func() {
 
 			Expect(step.Run(context.Background(), state)).To(Equal(multistep.ActionContinue))
 			Expect(created).NotTo(BeNil())
-			Expect(created.Spec.Source.PVC.Name).To(Equal(name + "-rootdisk"))
+			Expect(created.Spec.Source.PVC.Name).To(Equal(rootDisk))
 			Expect(created.Spec.PVC.StorageClassName).To(HaveValue(Equal("ceph-rbd-virtualization")))
 			Expect(created.Spec.PVC.AccessModes).To(ConsistOf(corev1.ReadWriteMany))
 			Expect(created.Spec.PVC.VolumeMode).To(HaveValue(Equal(corev1.PersistentVolumeBlock)))

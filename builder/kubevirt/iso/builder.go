@@ -50,6 +50,10 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 
 	generatedData := &packerbuilderdata.GeneratedData{State: state}
 
+	// A unique root disk name keeps the temporary VM from adopting a volume
+	// that already exists under <name>-rootdisk.
+	rootDiskName := kubevirtcommon.RootDiskName(b.config.Name)
+
 	steps := []multistep.Step{}
 	if !b.config.SkipCreateImage {
 		steps = append(steps, &kubevirtcommon.StepPreValidate{
@@ -67,8 +71,9 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 			Client: b.client,
 		},
 		&StepCreateVirtualMachine{
-			Config: b.config,
-			Client: b.client,
+			Config:       b.config,
+			Client:       b.client,
+			RootDiskName: rootDiskName,
 		},
 		&StepBootCommand{
 			config: b.config,
@@ -91,6 +96,7 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 		steps = append(steps, &kubevirtcommon.StepCreateBootableVolume{
 			Config:        b.config.BuilderConfig,
 			Client:        b.client,
+			RootDiskName:  rootDiskName,
 			GeneratedData: generatedData,
 		})
 	}

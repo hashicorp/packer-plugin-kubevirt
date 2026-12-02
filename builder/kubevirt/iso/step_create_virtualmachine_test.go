@@ -31,6 +31,7 @@ var _ = Describe("StepCreateVirtualMachine", func() {
 	const (
 		namespace = "test-ns"
 		name      = "test-vm"
+		rootDisk  = "test-vm-rootdisk-abcdefgh"
 	)
 
 	var (
@@ -82,7 +83,8 @@ var _ = Describe("StepCreateVirtualMachine", func() {
 				IsoVolumeName:       "iso-vol",
 				OperatingSystemType: "linux",
 			},
-			Client: virtClient,
+			Client:       virtClient,
+			RootDiskName: rootDisk,
 		}
 	})
 
@@ -96,6 +98,36 @@ var _ = Describe("StepCreateVirtualMachine", func() {
 			action := step.Run(context.Background(), state)
 			Expect(action).To(Equal(multistep.ActionHalt))
 		})
+
+		DescribeTable("names the root disk with the unique build name",
+			func(osType string) {
+				step.Config.OperatingSystemType = osType
+
+				var created *v1.VirtualMachine
+				vmClient.Fake.PrependReactor("create", "virtualmachines", func(action k8stesting.Action) (bool, runtime.Object, error) {
+					created = action.(k8stesting.CreateAction).GetObject().(*v1.VirtualMachine)
+					created.Status.Ready = true
+					return false, created, nil
+				})
+
+				Expect(step.Run(context.Background(), state)).To(Equal(multistep.ActionContinue))
+				Expect(created).NotTo(BeNil())
+
+				Expect(created.Spec.DataVolumeTemplates).To(HaveLen(1))
+				Expect(created.Spec.DataVolumeTemplates[0].Name).To(Equal(rootDisk))
+
+				var rootDiskVolume *v1.Volume
+				for i, vol := range created.Spec.Template.Spec.Volumes {
+					if vol.Name == "rootdisk" {
+						rootDiskVolume = &created.Spec.Template.Spec.Volumes[i]
+					}
+				}
+				Expect(rootDiskVolume).NotTo(BeNil())
+				Expect(rootDiskVolume.DataVolume.Name).To(Equal(rootDisk))
+			},
+			Entry("linux", "linux"),
+			Entry("windows", "windows"),
+		)
 
 		DescribeTable("sets the media volume label",
 			func(mediaLabel, expectedLabel string) {
