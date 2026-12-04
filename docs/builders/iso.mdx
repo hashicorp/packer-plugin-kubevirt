@@ -36,7 +36,9 @@ source "kubevirt-iso" "fedora" {
   instance_type = "o1.medium"
   preference    = "fedora"
 
-  # Timeout for installation to complete
+  # Without a communicator, the installation must power off the VM when it
+  # completes (e.g. `poweroff` in the kickstart file). The build fails if the
+  # VM has not powered off within this timeout.
   installation_wait_timeout = "15m"
 }
 

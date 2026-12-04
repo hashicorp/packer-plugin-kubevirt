@@ -31,6 +31,8 @@ const (
 	testFedoraSSHUsername     = "user"
 	testFedoraSSHPassword     = "root"
 
+	testFedoraNoCommNamespacePrefix = "packer-acc-fedora-nocomm-"
+
 	testUbuntuNamespacePrefix = "packer-acc-ubuntu-"
 	testUbuntuISOName         = "ubuntu-2404-x86-64-iso"
 	testUbuntuISOURL          = "https://releases.ubuntu.com/noble/ubuntu-24.04.5-live-server-amd64.iso"
@@ -82,7 +84,6 @@ source "kubevirt-iso" "fedora" {
   }
 
   # No boot_command: Anaconda auto-detects ks.cfg on the OEMDRV-labeled
-  installation_wait_timeout = "20m"
 
   communicator = "ssh"
   ssh_username = "{{ .SSHUsername }}"
@@ -98,6 +99,43 @@ build {
       "echo 'Acceptance test provisioner ran successfully'"
     ]
   }
+}
+`
+
+const fedoraNoCommunicatorTemplateHCL = `
+source "kubevirt-iso" "fedora" {
+  kube_config     = "{{ .KubeConfig }}"
+  name            = "{{ .Name }}"
+  namespace       = "{{ .Namespace }}"
+  iso_volume_name = "{{ .ISOName }}"
+
+  disk_size     = "{{ .DiskSize }}"
+  instance_type = "{{ .InstanceType }}"
+  preference    = "{{ .Preference }}"
+  os_type       = "linux"
+
+  labels = {
+    "packer.io/acceptance-test" = "true"
+  }
+
+  networks {
+    name = "default"
+    pod {}
+  }
+
+  media_content = {
+  {{- range $name, $content := .MediaContent }}
+    "{{ $name }}" = <<-EOF
+{{ $content }}
+    EOF
+  {{- end }}
+  }
+
+  installation_wait_timeout = "1h"
+}
+
+build {
+  sources = ["source.kubevirt-iso.fedora"]
 }
 `
 
@@ -143,8 +181,7 @@ source "kubevirt-iso" "ubuntu" {
     "<wait30>yes<enter>", "<wait30>yes<enter>", "<wait30>yes<enter>",
     "<wait30>yes<enter>", "<wait30>yes<enter>", "<wait30>yes<enter>"
   ]
-  boot_wait                 = "5s"
-  installation_wait_timeout = "20m"
+  boot_wait = "5s"
 
   communicator = "ssh"
   ssh_username = "{{ .SSHUsername }}"
@@ -205,7 +242,6 @@ source "kubevirt-iso" "windows" {
     "<spacebar><wait500ms><spacebar><wait500ms><spacebar><wait500ms><spacebar><wait500ms><spacebar><wait500ms>"
   ]
   boot_wait                 = "1s"
-  installation_wait_timeout = "40m"
 
   communicator   = "winrm"
   winrm_username = "{{ .WinRMUsername }}"
@@ -282,6 +318,21 @@ func testFedoraTemplate(t *testing.T, namespace string) string {
 	})
 }
 
+func testFedoraNoCommunicatorTemplate(t *testing.T, namespace string) string {
+	return renderISOTemplate(t, "fedora-no-communicator", fedoraNoCommunicatorTemplateHCL, isoTemplateData{
+		KubeConfig:   os.Getenv("KUBECONFIG"),
+		Name:         testFedoraImageName,
+		Namespace:    namespace,
+		ISOName:      testFedoraISOName,
+		DiskSize:     testDiskSize,
+		InstanceType: testFedoraInstanceType,
+		Preference:   testFedoraPreference,
+		MediaContent: map[string]string{
+			"ks.cfg": kubevirttest.ReadTestData(t, "ks.cfg"),
+		},
+	})
+}
+
 func testUbuntuTemplate(t *testing.T, namespace string) string {
 	return renderISOTemplate(t, "ubuntu", ubuntuTemplateHCL, isoTemplateData{
 		KubeConfig:   os.Getenv("KUBECONFIG"),
@@ -320,7 +371,7 @@ func testWindowsTemplate(t *testing.T, namespace string) string {
 	})
 }
 
-func runISOAccTest(t *testing.T, name, namespace, template, isoName, isoURL, isoSize, imageName, instanceType, preference string) {
+func runISOAccTest(t *testing.T, name, namespace, template, isoName, isoURL, isoSize, imageName, instanceType, preference string, checkLogs func(logfile string) error) {
 	kubevirttest.RequireAcceptance(t)
 	client := kubevirttest.KubevirtClient(t)
 
@@ -352,7 +403,7 @@ func runISOAccTest(t *testing.T, name, namespace, template, isoName, isoURL, iso
 					buildCommand.ProcessState.ExitCode(), logfile)
 			}
 
-			if err := kubevirttest.CheckLogsFromProvisioner(logfile); err != nil {
+			if err := checkLogs(logfile); err != nil {
 				return err
 			}
 			dataVolume, err := kubevirttest.CheckDataVolume(client, namespace, imageName)
@@ -396,7 +447,33 @@ func TestAccISOBuilder_Fedora(t *testing.T) {
 		testFedoraTemplate(t, namespace),
 		testFedoraISOName, testFedoraISOURL, testFedoraISOSize,
 		testFedoraImageName, testFedoraInstanceType, testFedoraPreference,
+		kubevirttest.CheckLogsFromProvisioner,
 	)
+}
+
+func TestAccISOBuilder_FedoraNoCommunicator(t *testing.T) {
+	namespace := kubevirttest.RandomNamespace(testFedoraNoCommNamespacePrefix)
+	runISOAccTest(t,
+		"kubevirt_iso_fedora_no_communicator",
+		namespace,
+		testFedoraNoCommunicatorTemplate(t, namespace),
+		testFedoraISOName, testFedoraISOURL, testFedoraISOSize,
+		testFedoraImageName, testFedoraInstanceType, testFedoraPreference,
+		checkLogsForInstallationShutdown,
+	)
+}
+
+// checkLogsForInstallationShutdown checks that the build ended the wait when
+// the VM powered off, rather than when installation_wait_timeout expired.
+func checkLogsForInstallationShutdown(logfile string) error {
+	logBytes, err := os.ReadFile(logfile)
+	if err != nil {
+		return fmt.Errorf("failed to read build log: %w", err)
+	}
+	if !strings.Contains(string(logBytes), "The VirtualMachine shut down, the installation is complete.") {
+		return fmt.Errorf("expected the VM to shut down at the end of the installation, check logs at %s", logfile)
+	}
+	return nil
 }
 
 func TestAccISOBuilder_Ubuntu(t *testing.T) {
@@ -407,6 +484,7 @@ func TestAccISOBuilder_Ubuntu(t *testing.T) {
 		testUbuntuTemplate(t, namespace),
 		testUbuntuISOName, testUbuntuISOURL, testUbuntuISOSize,
 		testUbuntuImageName, testUbuntuInstanceType, testUbuntuPreference,
+		kubevirttest.CheckLogsFromProvisioner,
 	)
 }
 
@@ -422,5 +500,6 @@ func TestAccISOBuilder_Windows(t *testing.T) {
 		testWindowsTemplate(t, namespace),
 		testWindowsISOName, kubevirttest.WindowsISOURL(), testWindowsISOSize,
 		testWindowsImageName, testWindowsInstanceType, testWindowsPreference,
+		kubevirttest.CheckLogsFromProvisioner,
 	)
 }

@@ -129,6 +129,26 @@ var _ = Describe("StepCreateVirtualMachine", func() {
 			Entry("windows", "windows"),
 		)
 
+		DescribeTable("sets the run strategy from the communicator",
+			func(commType string, expected v1.VirtualMachineRunStrategy) {
+				step.Config.Comm.Type = commType
+
+				var created *v1.VirtualMachine
+				vmClient.Fake.PrependReactor("create", "virtualmachines", func(action k8stesting.Action) (bool, runtime.Object, error) {
+					created = action.(k8stesting.CreateAction).GetObject().(*v1.VirtualMachine)
+					created.Status.Ready = true
+					return false, created, nil
+				})
+
+				Expect(step.Run(context.Background(), state)).To(Equal(multistep.ActionContinue))
+				Expect(created).NotTo(BeNil())
+				Expect(created.Spec.RunStrategy).To(HaveValue(Equal(expected)))
+			},
+			Entry("restarts only failed guests without a communicator", "none", v1.RunStrategyRerunOnFailure),
+			Entry("always runs with ssh", "ssh", v1.RunStrategyAlways),
+			Entry("always runs with winrm", "winrm", v1.RunStrategyAlways),
+		)
+
 		DescribeTable("sets the media volume label",
 			func(mediaLabel, expectedLabel string) {
 				step.Config.MediaLabel = mediaLabel
