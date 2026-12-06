@@ -23,12 +23,16 @@ jobs:
       fail-fast: false
       matrix:
         test:
-          - name: Fedora
-            run: TestAccISOBuilder_Fedora
-          - name: Ubuntu
-            run: TestAccISOBuilder_Ubuntu
-          - name: Windows
-            run: TestAccISOBuilder_Windows
+          - name: Fedora ISO
+            run: '^TestAccISOBuilder_Fedora$'
+          - name: Ubuntu ISO
+            run: '^TestAccISOBuilder_Ubuntu$'
+          - name: Windows ISO
+            run: '^TestAccISOBuilder_Windows$'
+          - name: Fedora Clone
+            run: '^TestAccCloneBuilder_Fedora$'
+          - name: Ubuntu Clone
+            run: '^TestAccCloneBuilder_Ubuntu$'
     name: ${{ matrix.test.name }}
     steps:
       - uses: actions/checkout@v7.0.1
