@@ -17,53 +17,36 @@ permissions:
   contents: read
 
 jobs:
-  get-go-version:
-    runs-on: ubuntu-latest
-    outputs:
-      go-version: ${{ steps.get-go-version.outputs.go-version }}
-    steps:
-      - uses: actions/checkout@0ad4b8fadaa221de15dcec353f45205ec38ea70b # v4.1.4
-      - name: 'Determine Go version'
-        id: get-go-version
-        run: |
-          echo "Found Go $(cat .go-version)"
-          echo "go-version=$(cat .go-version)" >> $GITHUB_OUTPUT
   check-mod-tidy:
-    needs:
-      - get-go-version
     runs-on: ubuntu-latest
     name: Go Mod Tidy
     steps:
       - uses: actions/checkout@0ad4b8fadaa221de15dcec353f45205ec38ea70b # v4.1.4
       - uses: actions/setup-go@0c52d547c9bc32b1aa3301fd7a9cb496313a4491 # v5.0.0
         with:
-          go-version: ${{ needs.get-go-version.outputs.go-version }}
+          go-version-file: 'go.mod'
       - run: go mod tidy
   check-lint:
-    needs:
-      - get-go-version
     runs-on: ubuntu-latest
     name: Lint check
     steps:
       - uses: actions/checkout@0ad4b8fadaa221de15dcec353f45205ec38ea70b # v4.1.4
       - uses: actions/setup-go@0c52d547c9bc32b1aa3301fd7a9cb496313a4491 # v5.0.0
         with:
-          go-version: ${{ needs.get-go-version.outputs.go-version }}
+          go-version-file: 'go.mod'
       - uses: golangci/golangci-lint-action@1e7e51e771db61008b38414a730f564565cf7c20 # v9.2.0
         with:
           version: v2.10.1
           only-new-issues: true
           args: --timeout=3m
   check-fmt:
-    needs:
-      - get-go-version
     runs-on: ubuntu-latest
     name: Gofmt check
     steps:
       - uses: actions/checkout@0ad4b8fadaa221de15dcec353f45205ec38ea70b # v4.1.4
       - uses: actions/setup-go@0c52d547c9bc32b1aa3301fd7a9cb496313a4491 # v5.0.0
         with:
-          go-version: ${{ needs.get-go-version.outputs.go-version }}
+          go-version-file: 'go.mod'
       - run: |
           go fmt ./...
           echo "==> Checking that code complies with go fmt requirements..."
@@ -73,15 +56,13 @@ jobs:
           exit 1; \
           fi
   check-generate:
-    needs:
-      - get-go-version
     runs-on: ubuntu-latest
     name: Generate check
     steps:
       - uses: actions/checkout@0ad4b8fadaa221de15dcec353f45205ec38ea70b # v4.1.4
       - uses: actions/setup-go@0c52d547c9bc32b1aa3301fd7a9cb496313a4491 # v5.0.0
         with:
-          go-version: ${{ needs.get-go-version.outputs.go-version }}
+          go-version-file: 'go.mod'
       - run: |
           export PATH=$PATH:$(go env GOPATH)/bin
           make generate

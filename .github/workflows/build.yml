@@ -21,20 +21,6 @@ permissions:
   contents: read
 
 jobs:
-  get-go-version:
-    runs-on: ubuntu-latest
-    outputs:
-      go-version: ${{ steps.get-go-version.outputs.go-version }}
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: 'Determine Go version'
-        id: get-go-version
-        # We use .go-version as our source of truth for current Go
-        # version, because "goenv" can react to it automatically.
-        run: |
-          echo "Building with Go $(cat .go-version)"
-          echo "go-version=$(cat .go-version)" >> $GITHUB_OUTPUT
-
   set-product-version:
     runs-on: ubuntu-latest
     outputs:
@@ -81,18 +67,19 @@ jobs:
           path: ${{ steps.generate-metadata-file.outputs.filepath }}
   
   plugin-check:
-    needs: get-go-version
     runs-on: ubuntu-latest
     outputs:
       api_version: ${{ steps.plugin_describe.outputs.api_version }}
+      go-version: ${{ steps.setup-go.outputs.go-version }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Unshallow
         run: git fetch --prune --unshallow
       - name: Set up Go
+        id: setup-go
         uses: actions/setup-go@0c52d547c9bc32b1aa3301fd7a9cb496313a4491 # v5.0.0
         with:
-          go-version: ${{ needs.get-go-version.outputs.go-version }}
+          go-version-file: 'go.mod'
       - name: Describe plugin
         id: plugin_describe
         run: echo "api_version=$(go run . describe | jq -r '.api_version')" >> "$GITHUB_OUTPUT"
@@ -104,14 +91,13 @@ jobs:
   build-other:
     needs:
       - set-product-version
-      - get-go-version
       - plugin-check
     runs-on: ubuntu-latest
     strategy:
       matrix:
         goos: [ freebsd, windows, netbsd, openbsd, solaris ]
         goarch: [ "386", "amd64", "arm"]
-        go: [ "${{ needs.get-go-version.outputs.go-version }}" ]
+        go: [ "${{ needs.plugin-check.outputs.go-version }}" ]
         exclude:
           - goos: solaris
             goarch: 386
@@ -147,14 +133,13 @@ jobs:
   build-linux:
     needs:
       - set-product-version
-      - get-go-version
       - plugin-check
     runs-on: ubuntu-latest
     strategy:
       matrix:
         goos: [ linux ]
         goarch: [ "arm", "arm64", "386", "amd64" ]
-        go: [ "${{ needs.get-go-version.outputs.go-version }}" ]
+        go: [ "${{ needs.plugin-check.outputs.go-version }}" ]
       fail-fast: true
 
     name: Go ${{ matrix.go }} ${{ matrix.goos }} ${{ matrix.goarch }} build
@@ -183,14 +168,13 @@ jobs:
   build-darwin:
     needs:
       - set-product-version
-      - get-go-version
       - plugin-check
     runs-on: macos-latest
     strategy:
       matrix:
         goos: [ darwin ]
         goarch: [ "amd64", "arm64" ]
-        go: [ "${{ needs.get-go-version.outputs.go-version }}" ]
+        go: [ "${{ needs.plugin-check.outputs.go-version }}" ]
       fail-fast: true
     name: Go ${{ matrix.go }} ${{ matrix.goos }} ${{ matrix.goarch }} build
 
