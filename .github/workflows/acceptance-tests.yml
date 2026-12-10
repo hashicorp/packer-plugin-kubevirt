@@ -25,6 +25,8 @@ jobs:
         test:
           - name: Fedora ISO
             run: '^TestAccISOBuilder_Fedora$'
+          - name: Fedora ISO No Communicator
+            run: '^TestAccISOBuilder_FedoraNoCommunicator$'
           - name: Ubuntu ISO
             run: '^TestAccISOBuilder_Ubuntu$'
           - name: Windows ISO
