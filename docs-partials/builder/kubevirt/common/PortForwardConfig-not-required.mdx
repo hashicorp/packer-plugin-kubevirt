@@ -1,5 +1,19 @@
 <!-- Code generated from the comments of the PortForwardConfig struct in builder/kubevirt/common/config.go; DO NOT EDIT MANUALLY -->
 
+- `communicator_transport` (string) - CommunicatorTransport selects how the tunnel to the VM is opened.
+  Supported values are:
+  
+  - `portforward` (default): a KubeVirt port forward to the VM over its
+    network interface.
+  - `vsock`: a connection to the VM's VSOCK device, which works without a
+    usable guest network or permission to port forward. It supports the
+    SSH communicator on `ssh_port` 22 only. It requires permission to
+    `get` the `virtualmachineinstances/vsock` subresource of the
+    `subresources.kubevirt.io` API group (not included in the default
+    `admin` and `edit` roles), and a guest that accepts SSH on VSOCK
+    port 22: on Linux, for example, systemd 256 or later; on Windows, the
+    `sshd` and `VsockTcpBridge` services running.
+
 - `ssh_local_port` (int) - SSHLocalPort is the local port the port forward to the VM listens on
   when using the SSH communicator. Defaults to a free port allocated by
   the operating system, so that concurrent builds do not conflict.

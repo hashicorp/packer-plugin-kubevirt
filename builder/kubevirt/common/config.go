@@ -35,6 +35,14 @@ const (
 	// MaxMediaSize is the maximum size of the data stored in a ConfigMap.
 	MaxMediaSize = 1024 * 1024
 
+	// TransportPortForward and TransportVSOCK are the supported values of
+	// communicator_transport.
+	TransportPortForward = "portforward"
+	TransportVSOCK       = "vsock"
+
+	// vsockSSHPort is the only VSOCK port the guest accepts SSH on.
+	vsockSSHPort = 22
+
 	// cdiLabelPrefix is the prefix of the labels CDI uses to manage volumes, e.g.
 	// to let a DataImportCron adopt or garbage-collect them.
 	cdiLabelPrefix = "cdi.kubevirt.io/"
@@ -150,10 +158,27 @@ type StorageConfig struct {
 	VolumeMode string `mapstructure:"volume_mode" required:"false"`
 }
 
-// The communicator reaches the VM through a port forward opened with the
-// KubeVirt API, which listens on `ssh_host` or `winrm_host` (defaults to
-// `127.0.0.1`) and forwards connections to `ssh_port` or `winrm_port` in the VM.
+// The communicator reaches the VM through a tunnel opened with the KubeVirt
+// API, which listens on `ssh_host` or `winrm_host` (defaults to `127.0.0.1`)
+// and forwards connections to `ssh_port` or `winrm_port` in the VM. The tunnel
+// is a port forward by default, or a VSOCK connection when
+// `communicator_transport` is `vsock`.
 type PortForwardConfig struct {
+	// CommunicatorTransport selects how the tunnel to the VM is opened.
+	// Supported values are:
+	//
+	// - `portforward` (default): a KubeVirt port forward to the VM over its
+	//   network interface.
+	// - `vsock`: a connection to the VM's VSOCK device, which works without a
+	//   usable guest network or permission to port forward. It supports the
+	//   SSH communicator on `ssh_port` 22 only. It requires permission to
+	//   `get` the `virtualmachineinstances/vsock` subresource of the
+	//   `subresources.kubevirt.io` API group (not included in the default
+	//   `admin` and `edit` roles), and a guest that accepts SSH on VSOCK
+	//   port 22: on Linux, for example, systemd 256 or later; on Windows, the
+	//   `sshd` and `VsockTcpBridge` services running.
+	CommunicatorTransport string `mapstructure:"communicator_transport" required:"false"`
+
 	// SSHLocalPort is the local port the port forward to the VM listens on
 	// when using the SSH communicator. Defaults to a free port allocated by
 	// the operating system, so that concurrent builds do not conflict.
@@ -349,7 +374,42 @@ func (c *BuilderConfig) validateCommunicator(ctx *interpolate.Context) []error {
 		}
 	}
 
-	return errs
+	return append(errs, c.validateTransport()...)
+}
+
+// UsesVSOCK reports whether the communicator connects to the VM over VSOCK.
+func (c PortForwardConfig) UsesVSOCK() bool {
+	return c.CommunicatorTransport == TransportVSOCK
+}
+
+// validateTransport defaults and validates communicator_transport. It runs
+// after the communicator is prepared, so ssh_port already has its default.
+func (c *BuilderConfig) validateTransport() []error {
+	switch c.CommunicatorTransport {
+	case "":
+		c.CommunicatorTransport = TransportPortForward
+		return nil
+	case TransportPortForward:
+		return nil
+	case TransportVSOCK:
+	default:
+		return []error{fmt.Errorf("communicator_transport %q is not supported, use %q or %q",
+			c.CommunicatorTransport, TransportPortForward, TransportVSOCK)}
+	}
+
+	if c.Comm.Type != "ssh" {
+		return []error{fmt.Errorf("communicator_transport %q requires communicator \"ssh\", got %q",
+			TransportVSOCK, c.Comm.Type)}
+	}
+
+	// The guest side of VSOCK (systemd-ssh-generator on Linux, VsockTcpBridge
+	// on Windows) listens on VSOCK port 22.
+	if c.Comm.SSHPort != vsockSSHPort {
+		return []error{fmt.Errorf("communicator_transport %q requires ssh_port %d, got %d: the guest accepts SSH on VSOCK port %d",
+			TransportVSOCK, vsockSSHPort, c.Comm.SSHPort, vsockSSHPort)}
+	}
+
+	return nil
 }
 
 // ValidateName reports an error if a Kubernetes object name is missing or
