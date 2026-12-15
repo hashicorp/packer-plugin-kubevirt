@@ -103,12 +103,56 @@ configure_inotify_limits() {
   sudo sysctl fs.inotify.max_user_watches=1048576
 }
 
+# VSOCK connections to VMs go through the host kernel, which kind nodes share,
+# so the host needs the vhost_vsock module. It must be loaded before the kind
+# nodes are created: they only get the host devices present when they start.
+load_vhost_vsock() {
+  if [ ! -e /dev/vhost-vsock ]; then
+    echo "Loading the vhost_vsock kernel module"
+    sudo modprobe vhost_vsock
+  fi
+  if [ ! -e /dev/vhost-vsock ]; then
+    echo >&2 "/dev/vhost-vsock is missing: VSOCK acceptance tests need the vhost_vsock kernel module"
+    exit 1
+  fi
+}
+
+# Adds a feature gate to the KubeVirt CR, keeping the gates already enabled.
+enable_kubevirt_feature_gate() {
+  local gate=$1
+  local dev_config gates
+
+  dev_config=$(${KUBECTL} get kubevirt kubevirt --namespace kubevirt -o jsonpath='{.spec.configuration.developerConfiguration}')
+  gates=$(${KUBECTL} get kubevirt kubevirt --namespace kubevirt -o jsonpath='{.spec.configuration.developerConfiguration.featureGates}')
+
+  local patch
+  if [ -z "${dev_config}" ]; then
+    patch='[{"op":"add","path":"/spec/configuration/developerConfiguration","value":{"featureGates":["'"${gate}"'"]}}]'
+  elif [ -z "${gates}" ]; then
+    patch='[{"op":"add","path":"/spec/configuration/developerConfiguration/featureGates","value":["'"${gate}"'"]}]'
+  elif [[ "${gates}" == *"\"${gate}\""* ]]; then
+    return
+  else
+    patch='[{"op":"add","path":"/spec/configuration/developerConfiguration/featureGates/-","value":"'"${gate}"'"}]'
+  fi
+
+  echo "Enabling the ${gate} feature gate in KubeVirt"
+  ${KUBECTL} patch kubevirt kubevirt --namespace kubevirt --type=json --patch "${patch}"
+}
+
 create_cluster() {
+  load_vhost_vsock
+
   echo "Creating cluster with kind"
   DOCKER_HOST=unix://${_cri_socket} ${KIND} create cluster --wait 2m --name "${CLUSTER_NAME}" --image "${KIND_NODE_IMAGE}"
 
   echo "Waiting for the network to be ready"
   ${KUBECTL} wait --for=condition=ready pods --namespace=kube-system -l k8s-app=kube-dns --timeout=2m
+
+  if ! ${_cri_bin} exec "${CLUSTER_NAME}-control-plane" test -e /dev/vhost-vsock; then
+    echo >&2 "/dev/vhost-vsock is missing in the kind node: VSOCK acceptance tests will fail"
+    exit 1
+  fi
 
   echo "K8S cluster is up:"
   ${KUBECTL} get nodes -o wide
@@ -123,6 +167,9 @@ deploy_kubevirt() {
     echo "Configuring Kubevirt to use emulation"
     ${KUBECTL} patch kubevirt kubevirt --namespace kubevirt --type=merge --patch '{"spec":{"configuration":{"developerConfiguration":{"useEmulation":true}}}}'
   fi
+
+  # The VSOCK acceptance tests connect the communicator over VSOCK.
+  enable_kubevirt_feature_gate VSOCK
 
   echo "Waiting for KubeVirt to be ready"
   ${KUBECTL} wait --for=condition=Available kubevirt kubevirt --namespace=kubevirt --timeout=5m

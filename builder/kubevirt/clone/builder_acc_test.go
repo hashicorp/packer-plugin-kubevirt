@@ -28,6 +28,9 @@ const (
 	testFedoraCloneSSHUser    = "fedora"
 	testFedoraCloneSSHPass    = "password"
 
+	testFedoraVSOCKNamespacePrefix = "packer-acc-clone-fedora-vsock-"
+	testFedoraVSOCKCloneName       = "fedora-vsock-clone-acc"
+
 	testUbuntuNamespacePrefix = "packer-acc-clone-ubuntu-"
 	testUbuntuSourceDVName    = "ubuntu-containerdisk"
 	testUbuntuSourceImage     = "quay.io/containerdisks/ubuntu:24.04"
@@ -39,7 +42,7 @@ const (
 	testUbuntuCloneSSHPass    = "password"
 )
 
-func testCloneTemplate(name, namespace, sourceDVName, diskSize, instanceType, preference, sshUser, sshPass string) string {
+func testCloneTemplate(name, namespace, sourceDVName, diskSize, instanceType, preference, sshUser, sshPass, transport, extraUserData, extraInline string) string {
 	return fmt.Sprintf(`
 source "kubevirt-clone" "test" {
   kube_config = "%s"
@@ -63,10 +66,11 @@ source "kubevirt-clone" "test" {
     pod {}
   }
 
-  communicator = "ssh"
-  ssh_username = "%s"
-  ssh_password = "%s"
-  ssh_timeout  = "10m"
+  communicator           = "ssh"
+  communicator_transport = "%s"
+  ssh_username           = "%s"
+  ssh_password           = "%s"
+  ssh_timeout            = "10m"
 
   media_content = {
     "user-data" = <<-EOF
@@ -76,7 +80,7 @@ source "kubevirt-clone" "test" {
       password: %s
       user: %s
       ssh_pwauth: true
-      sudo: ['ALL=(ALL) NOPASSWD:ALL']
+      sudo: ['ALL=(ALL) NOPASSWD:ALL']%s
     EOF
     "meta-data" = <<-EOF
       instance-id: %s
@@ -90,7 +94,7 @@ build {
   sources = ["source.kubevirt-clone.test"]
 
   provisioner "shell" {
-    inline = [
+    inline = [%s
       "echo 'Acceptance test provisioner ran successfully'",
       "uname -a"
     ]
@@ -105,12 +109,15 @@ build {
 		diskSize,
 		instanceType,
 		preference,
+		transport,
 		sshUser,
 		sshPass,
 		sshPass,
 		sshUser,
+		extraUserData,
 		name,
 		name,
+		extraInline,
 	)
 }
 
@@ -186,9 +193,35 @@ func TestAccCloneBuilder_Fedora(t *testing.T) {
 	runCloneAccTest(t,
 		"kubevirt_clone_fedora",
 		namespace,
-		testCloneTemplate(testFedoraCloneName, namespace, testFedoraSourceDVName, testDiskSize, testFedoraCloneInstance, testFedoraClonePreference, testFedoraCloneSSHUser, testFedoraCloneSSHPass),
+		testCloneTemplate(testFedoraCloneName, namespace, testFedoraSourceDVName, testDiskSize, testFedoraCloneInstance, testFedoraClonePreference, testFedoraCloneSSHUser, testFedoraCloneSSHPass, "portforward", "", ""),
 		testFedoraSourceDVName, testFedoraSourceImage, testFedoraSourceDVSize,
 		testFedoraCloneName, testFedoraCloneInstance, testFedoraClonePreference,
+	)
+}
+
+// TestAccCloneBuilder_FedoraVSOCK connects the communicator over VSOCK to a
+// guest without network. Fedora 45 accepts SSH on VSOCK port 22 through
+// systemd-ssh-generator.
+func TestAccCloneBuilder_FedoraVSOCK(t *testing.T) {
+	// vsockUserData turns the guest network off at every boot, so that the VM is
+	// only reachable over VSOCK: a port forward has no guest address to reach.
+	const vsockUserData = `
+      bootcmd:
+        - nmcli networking off`
+
+	// vsockInline fails the build if the guest still has an IPv4 address, which
+	// would let the communicator connect without VSOCK.
+	const vsockInline = `
+      "if ip -4 addr show scope global | grep -q inet; then echo 'The guest has an IPv4 address: VSOCK is not the only way in'; exit 1; fi",
+      "echo 'The guest has no IPv4 address: the communicator connected over VSOCK'",`
+
+	namespace := kubevirttest.RandomNamespace(testFedoraVSOCKNamespacePrefix)
+	runCloneAccTest(t,
+		"kubevirt_clone_fedora_vsock",
+		namespace,
+		testCloneTemplate(testFedoraVSOCKCloneName, namespace, testFedoraSourceDVName, testDiskSize, testFedoraCloneInstance, testFedoraClonePreference, testFedoraCloneSSHUser, testFedoraCloneSSHPass, "vsock", vsockUserData, vsockInline),
+		testFedoraSourceDVName, testFedoraSourceImage, testFedoraSourceDVSize,
+		testFedoraVSOCKCloneName, testFedoraCloneInstance, testFedoraClonePreference,
 	)
 }
 
@@ -197,7 +230,7 @@ func TestAccCloneBuilder_Ubuntu(t *testing.T) {
 	runCloneAccTest(t,
 		"kubevirt_clone_ubuntu",
 		namespace,
-		testCloneTemplate(testUbuntuCloneName, namespace, testUbuntuSourceDVName, testDiskSize, testUbuntuCloneInstance, testUbuntuClonePreference, testUbuntuCloneSSHUser, testUbuntuCloneSSHPass),
+		testCloneTemplate(testUbuntuCloneName, namespace, testUbuntuSourceDVName, testDiskSize, testUbuntuCloneInstance, testUbuntuClonePreference, testUbuntuCloneSSHUser, testUbuntuCloneSSHPass, "portforward", "", ""),
 		testUbuntuSourceDVName, testUbuntuSourceImage, testUbuntuSourceDVSize,
 		testUbuntuCloneName, testUbuntuCloneInstance, testUbuntuClonePreference,
 	)

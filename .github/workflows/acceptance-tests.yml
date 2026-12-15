@@ -27,12 +27,16 @@ jobs:
             run: '^TestAccISOBuilder_Fedora$'
           - name: Fedora ISO No Communicator
             run: '^TestAccISOBuilder_FedoraNoCommunicator$'
+          - name: Fedora ISO VSOCK
+            run: '^TestAccISOBuilder_FedoraVSOCK$'
           - name: Ubuntu ISO
             run: '^TestAccISOBuilder_Ubuntu$'
           - name: Windows ISO
             run: '^TestAccISOBuilder_Windows$'
           - name: Fedora Clone
             run: '^TestAccCloneBuilder_Fedora$'
+          - name: Fedora Clone VSOCK
+            run: '^TestAccCloneBuilder_FedoraVSOCK$'
           - name: Ubuntu Clone
             run: '^TestAccCloneBuilder_Ubuntu$'
     name: ${{ matrix.test.name }}
