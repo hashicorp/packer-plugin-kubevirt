@@ -6,7 +6,6 @@ package common_test
 import (
 	"context"
 	"fmt"
-	"io"
 	"net"
 	"strings"
 
@@ -19,6 +18,7 @@ import (
 	"github.com/hashicorp/packer-plugin-sdk/multistep"
 	"github.com/hashicorp/packer-plugin-sdk/packer"
 
+	v1 "kubevirt.io/api/core/v1"
 	kubecli "kubevirt.io/client-go/kubecli"
 	kubevirtfake "kubevirt.io/client-go/kubevirt/fake"
 )
@@ -71,15 +71,21 @@ var _ = Describe("StepStartPortForward", func() {
 		mockVirt   *kubecli.MockKubevirtClient
 		state      *multistep.BasicStateBag
 		uiErr      *strings.Builder
+		uiOut      *strings.Builder
 		step       *common.StepStartPortForward
 		mockFwd    *mockPortForwarder
+		mockVMI    *kubecli.MockVirtualMachineInstanceInterface
+		// fwdKind and fwdResource record what the step passed to the factory.
+		fwdKind     string
+		fwdResource common.PortforwardableResource
 	)
 
 	BeforeEach(func() {
 		uiErr = &strings.Builder{}
+		uiOut = &strings.Builder{}
 		ui := &packer.BasicUi{
 			Reader:      strings.NewReader(""),
-			Writer:      io.Discard,
+			Writer:      uiOut,
 			ErrorWriter: uiErr,
 		}
 		state = new(multistep.BasicStateBag)
@@ -97,6 +103,12 @@ var _ = Describe("StepStartPortForward", func() {
 			Return(vmClient.KubevirtV1().VirtualMachines(namespace)).
 			AnyTimes()
 
+		mockVMI = kubecli.NewMockVirtualMachineInstanceInterface(mockCtrl)
+		mockVirt.EXPECT().
+			VirtualMachineInstance(namespace).
+			Return(mockVMI).
+			AnyTimes()
+
 		virtClient, _ = kubecli.GetKubevirtClientFromClientConfig(nil)
 
 		mockFwd = &mockPortForwarder{}
@@ -112,6 +124,8 @@ var _ = Describe("StepStartPortForward", func() {
 			},
 			Client: virtClient,
 			ForwarderFunc: func(kind, ns, n string, resource common.PortforwardableResource) common.PortForwardStep {
+				fwdKind = kind
+				fwdResource = resource
 				return mockFwd
 			},
 			Comm: &communicator.Config{Type: "ssh"},
@@ -190,6 +204,34 @@ var _ = Describe("StepStartPortForward", func() {
 			Expect(step.Comm.WinRMPort).To(Equal(5000))
 		})
 
+		It("forwards through the VirtualMachine by default", func() {
+			Expect(step.Run(context.Background(), state)).To(Equal(multistep.ActionContinue))
+			Expect(fwdKind).To(Equal("vm"))
+		})
+
+		It("forwards through the VirtualMachineInstance's VSOCK subresource with vsock", func() {
+			step.Config.CommunicatorTransport = common.TransportVSOCK
+
+			Expect(step.Run(context.Background(), state)).To(Equal(multistep.ActionContinue))
+			Expect(fwdKind).To(Equal("vmi"))
+
+			mockVMI.EXPECT().
+				VSOCK(name, &v1.VSOCKOptions{TargetPort: 22, UseTLS: new(false)}).
+				Return(nil, fmt.Errorf("simulated VSOCK error"))
+			_, err := fwdResource.PortForward(name, 22, common.ProtocolTCP)
+			Expect(err).To(MatchError("simulated VSOCK error"))
+		})
+
+		It("uses the configured local listener with vsock", func() {
+			step.Config.CommunicatorTransport = common.TransportVSOCK
+
+			Expect(step.Run(context.Background(), state)).To(Equal(multistep.ActionContinue))
+			Expect(mockFwd.address.IP.String()).To(Equal("127.0.0.1"))
+			Expect(mockFwd.port).To(Equal(common.ForwardedPort{Local: 2222, Remote: 22, Protocol: common.ProtocolTCP}))
+			Expect(step.Comm.SSHHost).To(Equal("127.0.0.1"))
+			Expect(step.Comm.SSHPort).To(Equal(2222))
+		})
+
 		It("does nothing without an SSH or WinRM communicator", func() {
 			step.Config.Comm = communicator.Config{Type: "none"}
 
@@ -229,5 +271,33 @@ var _ = Describe("StepStartPortForward", func() {
 			step.Cleanup(state)
 			Expect(uiErr.String()).To(BeEmpty())
 		})
+
+		DescribeTable("hints at the guest setup when a VSOCK build could not connect",
+			func(transport string, connected bool, lastErr error, hint bool) {
+				step.Config.CommunicatorTransport = transport
+				Expect(step.Run(context.Background(), state)).To(Equal(multistep.ActionContinue))
+				mockFwd.lastErr = lastErr
+				if connected {
+					state.Put("communicator", "connected")
+				}
+
+				step.Cleanup(state)
+				// The hint must not claim VSOCK is the cause: the communicator
+				// also fails to connect on wrong credentials or a slow boot.
+				const msg = "If the SSH connection failed over VSOCK, make sure the guest accepts SSH on VSOCK port 22"
+				if hint {
+					Expect(uiErr.String()).To(ContainSubstring(msg))
+				} else {
+					Expect(uiErr.String()).NotTo(ContainSubstring(msg))
+				}
+				if lastErr != nil && !connected {
+					Expect(uiErr.String()).To(ContainSubstring("Last port forwarding error"))
+				}
+			},
+			Entry("vsock, never connected, no tunnel error", common.TransportVSOCK, false, nil, true),
+			Entry("vsock, never connected, tunnel error", common.TransportVSOCK, false, fmt.Errorf("EOF"), true),
+			Entry("vsock, connected", common.TransportVSOCK, true, nil, false),
+			Entry("portforward, never connected", common.TransportPortForward, false, nil, false),
+		)
 	})
 })
