@@ -40,7 +40,16 @@ type StepStartPortForward struct {
 	Comm *communicator.Config
 
 	forwarder PortForwardStep
+	vsock     bool
 }
+
+// vsockHint explains what the guest needs when a build never connected over
+// VSOCK, since the tunnel often fails without recording an error (the stream
+// just ends) when nothing listens on the VSOCK port in the guest. It does not
+// claim VSOCK is the cause: wrong credentials or a slow boot also end here.
+const vsockHint = "If the SSH connection failed over VSOCK, make sure the guest accepts SSH on VSOCK port 22 " +
+	"in the VirtualMachineInstance (%s/%s): on Linux, systemd 256 or later (systemd-ssh-generator), " +
+	"a socket unit with ListenStream=vsock::22, or socat; on Windows, the sshd and VsockTcpBridge services must be running."
 
 func (s *StepStartPortForward) Run(ctx context.Context, state multistep.StateBag) multistep.StepAction {
 	var host string
@@ -80,7 +89,16 @@ func (s *StepStartPortForward) Run(ctx context.Context, state multistep.StateBag
 	if factory == nil {
 		factory = DefaultPortForwarderFactory
 	}
-	forwarder := factory("vm", namespace, name, s.Client.VirtualMachine(namespace))
+
+	s.vsock = s.Config.UsesVSOCK()
+
+	kind, portDesc, resourceName := "vm", "port", "VirtualMachine"
+	var resource PortforwardableResource = s.Client.VirtualMachine(namespace)
+	if s.vsock {
+		kind, portDesc, resourceName = "vmi", "VSOCK port", "VirtualMachineInstance"
+		resource = NewVSOCKResource(s.Client.VirtualMachineInstance(namespace))
+	}
+	forwarder := factory(kind, namespace, name, resource)
 
 	listenAddr, err := forwarder.StartForwarding(address, ForwardedPort{
 		Local:    localPort,
@@ -108,7 +126,7 @@ func (s *StepStartPortForward) Run(ctx context.Context, state multistep.StateBag
 		}
 	}
 
-	ui.Sayf("Forwarding %s to port %d of the VirtualMachine (%s/%s)", tcpAddr, remotePort, namespace, name)
+	ui.Sayf("Forwarding %s to %s %d of the %s (%s/%s)", tcpAddr, portDesc, remotePort, resourceName, namespace, name)
 	return multistep.ActionContinue
 }
 
@@ -118,9 +136,13 @@ func (s *StepStartPortForward) Cleanup(state multistep.StateBag) {
 	}
 
 	if _, connected := state.GetOk("communicator"); !connected {
+		ui := state.Get("ui").(packer.Ui)
 		if err := s.forwarder.LastError(); err != nil {
-			state.Get("ui").(packer.Ui).Errorf("Last port forwarding error for the VirtualMachine (%s/%s): %s",
+			ui.Errorf("Last port forwarding error for the VirtualMachine (%s/%s): %s",
 				s.Config.Namespace, s.Config.Name, err)
+		}
+		if s.vsock {
+			ui.Errorf(vsockHint, s.Config.Namespace, s.Config.Name)
 		}
 	}
 
@@ -128,6 +150,7 @@ func (s *StepStartPortForward) Cleanup(state multistep.StateBag) {
 		log.Printf("[WARN] failed to stop port forwarding: %s", err)
 	}
 	s.forwarder = nil
+	s.vsock = false
 }
 
 func DefaultPortForwarderFactory(kind, namespace, name string, resource PortforwardableResource) PortForwardStep {

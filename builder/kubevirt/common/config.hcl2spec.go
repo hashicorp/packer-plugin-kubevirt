@@ -77,6 +77,7 @@ type FlatBuilderConfig struct {
 	WinRMUseSSL               *bool             `mapstructure:"winrm_use_ssl" cty:"winrm_use_ssl" hcl:"winrm_use_ssl"`
 	WinRMInsecure             *bool             `mapstructure:"winrm_insecure" cty:"winrm_insecure" hcl:"winrm_insecure"`
 	WinRMUseNTLM              *bool             `mapstructure:"winrm_use_ntlm" cty:"winrm_use_ntlm" hcl:"winrm_use_ntlm"`
+	CommunicatorTransport     *string           `mapstructure:"communicator_transport" required:"false" cty:"communicator_transport" hcl:"communicator_transport"`
 	SSHLocalPort              *int              `mapstructure:"ssh_local_port" required:"false" cty:"ssh_local_port" hcl:"ssh_local_port"`
 	WinRMLocalPort            *int              `mapstructure:"winrm_local_port" required:"false" cty:"winrm_local_port" hcl:"winrm_local_port"`
 	KeepVM                    *bool             `mapstructure:"keep_vm" required:"false" cty:"keep_vm" hcl:"keep_vm"`
@@ -162,6 +163,7 @@ func (*FlatBuilderConfig) HCL2Spec() map[string]hcldec.Spec {
 		"winrm_use_ssl":                &hcldec.AttrSpec{Name: "winrm_use_ssl", Type: cty.Bool, Required: false},
 		"winrm_insecure":               &hcldec.AttrSpec{Name: "winrm_insecure", Type: cty.Bool, Required: false},
 		"winrm_use_ntlm":               &hcldec.AttrSpec{Name: "winrm_use_ntlm", Type: cty.Bool, Required: false},
+		"communicator_transport":       &hcldec.AttrSpec{Name: "communicator_transport", Type: cty.String, Required: false},
 		"ssh_local_port":               &hcldec.AttrSpec{Name: "ssh_local_port", Type: cty.Number, Required: false},
 		"winrm_local_port":             &hcldec.AttrSpec{Name: "winrm_local_port", Type: cty.Number, Required: false},
 		"keep_vm":                      &hcldec.AttrSpec{Name: "keep_vm", Type: cty.Bool, Required: false},
@@ -173,8 +175,9 @@ func (*FlatBuilderConfig) HCL2Spec() map[string]hcldec.Spec {
 // FlatPortForwardConfig is an auto-generated flat version of PortForwardConfig.
 // Where the contents of a field with a `mapstructure:,squash` tag are bubbled up.
 type FlatPortForwardConfig struct {
-	SSHLocalPort   *int `mapstructure:"ssh_local_port" required:"false" cty:"ssh_local_port" hcl:"ssh_local_port"`
-	WinRMLocalPort *int `mapstructure:"winrm_local_port" required:"false" cty:"winrm_local_port" hcl:"winrm_local_port"`
+	CommunicatorTransport *string `mapstructure:"communicator_transport" required:"false" cty:"communicator_transport" hcl:"communicator_transport"`
+	SSHLocalPort          *int    `mapstructure:"ssh_local_port" required:"false" cty:"ssh_local_port" hcl:"ssh_local_port"`
+	WinRMLocalPort        *int    `mapstructure:"winrm_local_port" required:"false" cty:"winrm_local_port" hcl:"winrm_local_port"`
 }
 
 // FlatMapstructure returns a new FlatPortForwardConfig.
@@ -189,8 +192,9 @@ func (*PortForwardConfig) FlatMapstructure() interface{ HCL2Spec() map[string]hc
 // The decoded values from this spec will then be applied to a FlatPortForwardConfig.
 func (*FlatPortForwardConfig) HCL2Spec() map[string]hcldec.Spec {
 	s := map[string]hcldec.Spec{
-		"ssh_local_port":   &hcldec.AttrSpec{Name: "ssh_local_port", Type: cty.Number, Required: false},
-		"winrm_local_port": &hcldec.AttrSpec{Name: "winrm_local_port", Type: cty.Number, Required: false},
+		"communicator_transport": &hcldec.AttrSpec{Name: "communicator_transport", Type: cty.String, Required: false},
+		"ssh_local_port":         &hcldec.AttrSpec{Name: "ssh_local_port", Type: cty.Number, Required: false},
+		"winrm_local_port":       &hcldec.AttrSpec{Name: "winrm_local_port", Type: cty.Number, Required: false},
 	}
 	return s
 }

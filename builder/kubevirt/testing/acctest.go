@@ -227,7 +227,14 @@ func ReadTestData(t *testing.T, name string) string {
 	if err != nil {
 		t.Fatalf("failed to read testdata/%s: %v", name, err)
 	}
-	return string(data)
+	return normalizeLineEndings(string(data))
+}
+
+// normalizeLineEndings converts CRLF to LF. Git checks out text files with CRLF
+// on Windows (core.autocrlf=true), which breaks tests that match on line
+// endings and would put CRLF in the media files handed to the guest.
+func normalizeLineEndings(s string) string {
+	return strings.ReplaceAll(s, "\r\n", "\n")
 }
 
 func RandomNamespace(prefix string) string {

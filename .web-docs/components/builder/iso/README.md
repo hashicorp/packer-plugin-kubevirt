@@ -289,14 +289,30 @@ bastion host or a proxy cannot reach.
 
 <!-- Code generated from the comments of the PortForwardConfig struct in builder/kubevirt/common/config.go; DO NOT EDIT MANUALLY -->
 
-The communicator reaches the VM through a port forward opened with the
-KubeVirt API, which listens on `ssh_host` or `winrm_host` (defaults to
-`127.0.0.1`) and forwards connections to `ssh_port` or `winrm_port` in the VM.
+The communicator reaches the VM through a tunnel opened with the KubeVirt
+API, which listens on `ssh_host` or `winrm_host` (defaults to `127.0.0.1`)
+and forwards connections to `ssh_port` or `winrm_port` in the VM. The tunnel
+is a port forward by default, or a VSOCK connection when
+`communicator_transport` is `vsock`.
 
 <!-- End of code generated from the comments of the PortForwardConfig struct in builder/kubevirt/common/config.go; -->
 
 
 <!-- Code generated from the comments of the PortForwardConfig struct in builder/kubevirt/common/config.go; DO NOT EDIT MANUALLY -->
+
+- `communicator_transport` (string) - CommunicatorTransport selects how the tunnel to the VM is opened.
+  Supported values are:
+  
+  - `portforward` (default): a KubeVirt port forward to the VM over its
+    network interface.
+  - `vsock`: a connection to the VM's VSOCK device, which works without a
+    usable guest network or permission to port forward. It supports the
+    SSH communicator on `ssh_port` 22 only. It requires permission to
+    `get` the `virtualmachineinstances/vsock` subresource of the
+    `subresources.kubevirt.io` API group (not included in the default
+    `admin` and `edit` roles), and a guest that accepts SSH on VSOCK
+    port 22: on Linux, for example, systemd 256 or later; on Windows, the
+    `sshd` and `VsockTcpBridge` services running.
 
 - `ssh_local_port` (int) - SSHLocalPort is the local port the port forward to the VM listens on
   when using the SSH communicator. Defaults to a free port allocated by
@@ -481,3 +497,70 @@ KubeVirt API, which listens on `ssh_host` or `winrm_host` (defaults to
   [here](https://msdn.microsoft.com/en-us/library/aa384295(v=vs.85).aspx).
 
 <!-- End of code generated from the comments of the WinRM struct in communicator/config.go; -->
+
+
+### VSOCK Transport
+
+Set `communicator_transport = "vsock"` to connect the SSH communicator to the
+VM over its VSOCK device instead of a port forward. Use it when the guest has
+no usable network, or when you cannot port forward to the VM. The VM keeps its
+network interfaces either way.
+
+The VSOCK transport supports the SSH communicator on `ssh_port` 22 only.
+
+This builder defaults to `communicator = "none"`, so set `communicator = "ssh"`
+explicitly. The guest setup must be done during the installation, for example
+in the kickstart or the autounattend file.
+
+The user running Packer needs permission to `get` the
+`virtualmachineinstances/vsock` subresource. The default `admin` and `edit`
+roles do not include it:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: packer-vsock
+  namespace: images
+rules:
+  - apiGroups: ["subresources.kubevirt.io"]
+    resources: ["virtualmachineinstances/vsock"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: packer-vsock
+  namespace: images
+subjects:
+  - kind: User
+    name: packer
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: packer-vsock
+  apiGroup: rbac.authorization.k8s.io
+```
+
+The guest must accept SSH on VSOCK port 22:
+
+- **Linux:** systemd 256 or later does this automatically through
+  `systemd-ssh-generator` when `sshd` is installed. On older systems, use a
+  socket unit with `ListenStream=vsock::22`, or
+  `socat VSOCK-LISTEN:22,fork TCP:localhost:22`.
+- **Windows:** install the VirtIO guest tools (`virtio-win-gt-x64.msi`), which
+  provide the `VsockTcpBridge` service, and OpenSSH Server. Both services must
+  be running when the VM boots, for example:
+
+  ```powershell
+  Set-Service sshd -StartupType Automatic
+  Start-Service sshd
+  Set-Service VsockTcpBridge -StartupType Automatic
+  Start-Service VsockTcpBridge
+  ```
+
+```hcl
+communicator           = "ssh"
+communicator_transport = "vsock"
+ssh_username           = "fedora"
+```

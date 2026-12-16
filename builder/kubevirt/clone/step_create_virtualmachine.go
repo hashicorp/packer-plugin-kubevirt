@@ -43,7 +43,8 @@ func (s *StepCreateVirtualMachine) Run(ctx context.Context, state multistep.Stat
 		s.Config.MediaLabel,
 		hasMedia,
 		s.Config.Networks,
-		s.Config.StorageConfig)
+		s.Config.StorageConfig,
+		s.Config.UsesVSOCK())
 
 	uid, err := kubevirtcommon.CreateVirtualMachine(ctx, state, s.Client, vm)
 	s.uid = uid
