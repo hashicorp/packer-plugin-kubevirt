@@ -50,7 +50,10 @@ func (s *StepBootCommand) Run(ctx context.Context, state multistep.StateBag) mul
 		}
 	}
 
-	streamInterface, err := s.client.VirtualMachineInstance(namespace).VNC(name)
+	// Do not preserve the VNC session after disconnect: KubeVirt allows a
+	// single VNC session per VM, and it must be released so it can be used to
+	// follow the installation once the boot command has been typed.
+	streamInterface, err := s.client.VirtualMachineInstance(namespace).VNC(name, false)
 	if err != nil {
 		return kubevirtcommon.Halt(state, fmt.Errorf("failed to open a VNC connection to the VirtualMachineInstance (%s/%s): %w", namespace, name, err))
 	}

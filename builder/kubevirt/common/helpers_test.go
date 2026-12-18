@@ -6,10 +6,9 @@ package common_test
 import (
 	"context"
 
-	"github.com/golang/mock/gomock"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"go.uber.org/mock/gomock"
 
 	"github.com/hashicorp/packer-plugin-kubevirt/builder/kubevirt/common"
 
