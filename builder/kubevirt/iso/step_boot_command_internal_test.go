@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang/mock/gomock"
+	"go.uber.org/mock/gomock"
 
 	kubevirtcommon "github.com/hashicorp/packer-plugin-kubevirt/builder/kubevirt/common"
 	"github.com/hashicorp/packer-plugin-sdk/multistep"
@@ -97,7 +97,7 @@ func TestStepBootCommandTypesAndClosesTheVNCConnection(t *testing.T) {
 
 	ctrl := gomock.NewController(t)
 	vmis := kubecli.NewMockVirtualMachineInstanceInterface(ctrl)
-	vmis.EXPECT().VNC("vm").Return(&pipeStream{conn: clientEnd}, nil)
+	vmis.EXPECT().VNC("vm", false).Return(&pipeStream{conn: clientEnd}, nil)
 	client := kubecli.NewMockKubevirtClient(ctrl)
 	client.EXPECT().VirtualMachineInstance("ns").Return(vmis)
 
@@ -142,7 +142,7 @@ func TestStepBootCommandClosesTheVNCConnectionWhenTheHandshakeFails(t *testing.T
 
 	ctrl := gomock.NewController(t)
 	vmis := kubecli.NewMockVirtualMachineInstanceInterface(ctrl)
-	vmis.EXPECT().VNC("vm").Return(&pipeStream{conn: clientEnd}, nil)
+	vmis.EXPECT().VNC("vm", false).Return(&pipeStream{conn: clientEnd}, nil)
 	client := kubecli.NewMockKubevirtClient(ctrl)
 	client.EXPECT().VirtualMachineInstance("ns").Return(vmis)
 
