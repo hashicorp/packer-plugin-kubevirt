@@ -33,6 +33,8 @@ const (
 
 	testFedoraNoCommNamespacePrefix = "packer-acc-fedora-nocomm-"
 
+	testFedoraVSOCKNamespacePrefix = "packer-acc-fedora-vsock-"
+
 	testUbuntuNamespacePrefix = "packer-acc-ubuntu-"
 	testUbuntuISOName         = "ubuntu-2404-x86-64-iso"
 	testUbuntuISOURL          = "https://releases.ubuntu.com/noble/ubuntu-24.04.5-live-server-amd64.iso"
@@ -86,6 +88,9 @@ source "kubevirt-iso" "fedora" {
   # No boot_command: Anaconda auto-detects ks.cfg on the OEMDRV-labeled
 
   communicator = "ssh"
+{{- if .VSOCK }}
+  communicator_transport = "vsock"
+{{- end }}
   ssh_username = "{{ .SSHUsername }}"
   ssh_password = "{{ .SSHPassword }}"
   ssh_timeout  = "1h"
@@ -96,6 +101,12 @@ build {
 
   provisioner "shell" {
     inline = [
+{{- if .VSOCK }}
+      # The installed guest has no network, so only VSOCK can connect. This
+      # does not use "! cmd": "sh -e" ignores the status of negated pipelines.
+      "if ip -4 addr show scope global | grep -q inet; then echo 'The guest has an IPv4 address: VSOCK is not the only way in'; exit 1; fi",
+      "echo 'The guest has no IPv4 address: the communicator connected over VSOCK'",
+{{- end }}
       "echo 'Acceptance test provisioner ran successfully'"
     ]
   }
@@ -280,6 +291,8 @@ type isoTemplateData struct {
 	SSHPassword   string
 	WinRMUsername string
 	WinRMPassword string
+	// VSOCK connects the communicator over VSOCK (Fedora template only).
+	VSOCK bool
 	// MediaContent maps each media file name to its content. It is rendered as
 	// the media_content block, with the keys emitted in sorted order.
 	MediaContent map[string]string
@@ -314,6 +327,32 @@ func testFedoraTemplate(t *testing.T, namespace string) string {
 		SSHPassword:  testFedoraSSHPassword,
 		MediaContent: map[string]string{
 			"ks.cfg": kubevirttest.ReadTestData(t, "ks.cfg"),
+		},
+	})
+}
+
+// testFedoraVSOCKTemplate installs Fedora without network in the installed
+// system and connects the communicator over VSOCK.
+func testFedoraVSOCKTemplate(t *testing.T, namespace string) string {
+	ks := kubevirttest.ReadTestData(t, "ks.cfg")
+	if strings.Count(ks, "%post\n") != 1 {
+		t.Fatal("ks.cfg must contain exactly one post-installation section")
+	}
+	ks = strings.Replace(ks, "%post\n", "%post\nsystemctl disable NetworkManager.service\n", 1)
+
+	return renderISOTemplate(t, "fedora-vsock", fedoraTemplateHCL, isoTemplateData{
+		KubeConfig:   os.Getenv("KUBECONFIG"),
+		Name:         testFedoraImageName,
+		Namespace:    namespace,
+		ISOName:      testFedoraISOName,
+		DiskSize:     testDiskSize,
+		InstanceType: testFedoraInstanceType,
+		Preference:   testFedoraPreference,
+		SSHUsername:  testFedoraSSHUsername,
+		SSHPassword:  testFedoraSSHPassword,
+		VSOCK:        true,
+		MediaContent: map[string]string{
+			"ks.cfg": ks,
 		},
 	})
 }
@@ -445,6 +484,18 @@ func TestAccISOBuilder_Fedora(t *testing.T) {
 		"kubevirt_iso_fedora",
 		namespace,
 		testFedoraTemplate(t, namespace),
+		testFedoraISOName, testFedoraISOURL, testFedoraISOSize,
+		testFedoraImageName, testFedoraInstanceType, testFedoraPreference,
+		kubevirttest.CheckLogsFromProvisioner,
+	)
+}
+
+func TestAccISOBuilder_FedoraVSOCK(t *testing.T) {
+	namespace := kubevirttest.RandomNamespace(testFedoraVSOCKNamespacePrefix)
+	runISOAccTest(t,
+		"kubevirt_iso_fedora_vsock",
+		namespace,
+		testFedoraVSOCKTemplate(t, namespace),
 		testFedoraISOName, testFedoraISOURL, testFedoraISOSize,
 		testFedoraImageName, testFedoraInstanceType, testFedoraPreference,
 		kubevirttest.CheckLogsFromProvisioner,

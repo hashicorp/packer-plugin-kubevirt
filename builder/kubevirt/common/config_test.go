@@ -283,6 +283,59 @@ var _ = Describe("Common config", func() {
 		})
 	})
 
+	Context("Prepare communicator_transport", func() {
+		// transportConfig returns a valid config for the given transport,
+		// communicator type and SSH port (0 leaves the SDK default).
+		transportConfig := func(transport, commType string, sshPort int) common.BuilderConfig {
+			return validBuilderConfig(func(c *common.BuilderConfig) {
+				c.CommunicatorTransport = transport
+				c.Comm.Type = commType
+				c.Comm.SSHUsername = "fedora"
+				c.Comm.SSHPassword = "fedora"
+				c.Comm.SSHPort = sshPort
+				c.Comm.WinRMUser = "Administrator"
+			})
+		}
+
+		DescribeTable("accepts valid communicator_transport values",
+			func(transport, commType string, sshPort int, expected string) {
+				c := transportConfig(transport, commType, sshPort)
+				Expect(validate(&c)).To(BeEmpty())
+				Expect(c.CommunicatorTransport).To(Equal(expected))
+			},
+			Entry("empty defaults to portforward", "", "none", 0, common.TransportPortForward),
+			Entry("portforward with ssh", common.TransportPortForward, "ssh", 0, common.TransportPortForward),
+			Entry("portforward with ssh on another port", common.TransportPortForward, "ssh", 2222, common.TransportPortForward),
+			Entry("portforward with winrm", common.TransportPortForward, "winrm", 0, common.TransportPortForward),
+			Entry("vsock with ssh and the default port", common.TransportVSOCK, "ssh", 0, common.TransportVSOCK),
+			Entry("vsock with ssh and port 22", common.TransportVSOCK, "ssh", 22, common.TransportVSOCK),
+		)
+
+		DescribeTable("reports whether VSOCK is used",
+			func(transport string, expected bool) {
+				c := transportConfig(transport, "ssh", 0)
+				Expect(validate(&c)).To(BeEmpty())
+				Expect(c.UsesVSOCK()).To(Equal(expected))
+			},
+			Entry("vsock", common.TransportVSOCK, true),
+			Entry("portforward", common.TransportPortForward, false),
+			Entry("unset", "", false),
+		)
+
+		DescribeTable("rejects invalid communicator_transport configurations",
+			func(transport, commType string, sshPort int, msg string) {
+				c := transportConfig(transport, commType, sshPort)
+				Expect(validate(&c)).To(ContainElement(MatchError(ContainSubstring(msg))))
+			},
+			Entry("unknown value", "tunnel", "ssh", 0,
+				`communicator_transport "tunnel" is not supported, use "portforward" or "vsock"`),
+			Entry("wrong case", "VSOCK", "ssh", 0, `communicator_transport "VSOCK" is not supported`),
+			Entry("vsock with winrm", common.TransportVSOCK, "winrm", 0, `communicator_transport "vsock" requires communicator "ssh"`),
+			Entry("vsock with none", common.TransportVSOCK, "none", 0, `communicator_transport "vsock" requires communicator "ssh"`),
+			Entry("vsock with ssh_port 2222", common.TransportVSOCK, "ssh", 2222, `communicator_transport "vsock" requires ssh_port 22`),
+		)
+	})
+
 	Context("Prepare validation", func() {
 		It("reports every missing required option at once", func() {
 			c := common.BuilderConfig{}

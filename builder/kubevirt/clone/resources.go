@@ -30,7 +30,8 @@ func virtualMachine(
 	mediaLabel string,
 	hasMedia bool,
 	networks []Network,
-	storage kubevirtcommon.StorageConfig) *v1.VirtualMachine {
+	storage kubevirtcommon.StorageConfig,
+	autoattachVSOCK bool) *v1.VirtualMachine {
 
 	vmNetworks := make([]v1.Network, len(networks))
 	vmInterfaces := make([]v1.Interface, len(networks))
@@ -72,8 +73,9 @@ func virtualMachine(
 					Networks: vmNetworks,
 					Domain: v1.DomainSpec{
 						Devices: v1.Devices{
-							Interfaces: vmInterfaces,
-							Disks:      getVirtualMachineDisks(hasMedia, diskBus),
+							Interfaces:      vmInterfaces,
+							AutoattachVSOCK: new(autoattachVSOCK),
+							Disks:           getVirtualMachineDisks(hasMedia, diskBus),
 						},
 					},
 					Volumes: getVirtualMachineVolumes(rootDiskName, name, mediaLabel, hasMedia),

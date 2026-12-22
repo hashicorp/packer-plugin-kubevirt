@@ -56,7 +56,8 @@ func (s *StepCreateVirtualMachine) Run(ctx context.Context, state multistep.Stat
 		s.Config.VirtIOContainerImage,
 		s.Config.Networks,
 		s.Config.StorageConfig,
-		runStrategy)
+		runStrategy,
+		s.Config.UsesVSOCK())
 
 	uid, err := kubevirtcommon.CreateVirtualMachine(ctx, state, s.Client, vm)
 	s.uid = uid

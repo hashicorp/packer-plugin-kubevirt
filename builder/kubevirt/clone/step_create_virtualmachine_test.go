@@ -178,6 +178,27 @@ var _ = Describe("StepCreateVirtualMachine", func() {
 				ptr.To("ceph-rbd"), corev1.ReadWriteMany, ptr.To(corev1.PersistentVolumeBlock)),
 		)
 
+		DescribeTable("attaches a VSOCK device only for the vsock transport",
+			func(transport string, expectVSOCK bool) {
+				step.Config.CommunicatorTransport = transport
+				step.Config.Networks = []clone.Network{{Name: "default"}}
+				created := interceptCreate()
+
+				Expect(step.Run(context.Background(), state)).To(Equal(multistep.ActionContinue))
+				Expect(*created).NotTo(BeNil())
+
+				devices := (*created).Spec.Template.Spec.Domain.Devices
+				Expect(devices.AutoattachVSOCK).To(Equal(new(expectVSOCK)))
+
+				// The VM keeps its network with either transport.
+				Expect((*created).Spec.Template.Spec.Networks).To(HaveLen(1))
+				Expect(devices.Interfaces).To(HaveLen(1))
+			},
+			Entry("vsock", kubevirtcommon.TransportVSOCK, true),
+			Entry("portforward", kubevirtcommon.TransportPortForward, false),
+			Entry("unset", "", false),
+		)
+
 		It("wires networks and interfaces", func() {
 			step.Config.Networks = []clone.Network{
 				{Name: "default"},

@@ -31,7 +31,8 @@ func virtualMachine(
 	virtioContainerImage string,
 	networks []Network,
 	storage common.StorageConfig,
-	runStrategy v1.VirtualMachineRunStrategy) *v1.VirtualMachine {
+	runStrategy v1.VirtualMachineRunStrategy,
+	autoattachVSOCK bool) *v1.VirtualMachine {
 	var disks []v1.Disk
 	var volumes []v1.Volume
 
@@ -97,8 +98,9 @@ func virtualMachine(
 					Networks: vmNetworks,
 					Domain: v1.DomainSpec{
 						Devices: v1.Devices{
-							Interfaces: vmInterfaces,
-							Disks:      disks,
+							Interfaces:      vmInterfaces,
+							AutoattachVSOCK: new(autoattachVSOCK),
+							Disks:           disks,
 						},
 					},
 					Volumes: volumes,

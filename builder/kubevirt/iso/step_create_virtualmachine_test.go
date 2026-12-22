@@ -233,6 +233,33 @@ var _ = Describe("StepCreateVirtualMachine", func() {
 				ptr.To("ceph-rbd-virtualization"), corev1.ReadWriteMany, ptr.To(corev1.PersistentVolumeBlock)),
 		)
 
+		DescribeTable("attaches a VSOCK device only for the vsock transport",
+			func(transport string, expectVSOCK bool) {
+				step.Config.CommunicatorTransport = transport
+				step.Config.Networks = []iso.Network{{Name: "default"}}
+
+				var created *v1.VirtualMachine
+				vmClient.Fake.PrependReactor("create", "virtualmachines", func(action k8stesting.Action) (bool, runtime.Object, error) {
+					created = action.(k8stesting.CreateAction).GetObject().(*v1.VirtualMachine)
+					created.Status.Ready = true
+					return false, created, nil
+				})
+
+				Expect(step.Run(context.Background(), state)).To(Equal(multistep.ActionContinue))
+				Expect(created).NotTo(BeNil())
+
+				devices := created.Spec.Template.Spec.Domain.Devices
+				Expect(devices.AutoattachVSOCK).To(Equal(new(expectVSOCK)))
+
+				// The VM keeps its network with either transport.
+				Expect(created.Spec.Template.Spec.Networks).To(HaveLen(1))
+				Expect(devices.Interfaces).To(HaveLen(1))
+			},
+			Entry("vsock", kubevirtcommon.TransportVSOCK, true),
+			Entry("portforward", kubevirtcommon.TransportPortForward, false),
+			Entry("unset", "", false),
+		)
+
 		It("uses the pod network for networks without a source", func() {
 			step.Config.Networks = []iso.Network{
 				{Name: "default"},
