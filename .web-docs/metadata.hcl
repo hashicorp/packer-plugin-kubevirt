@@ -11,4 +11,9 @@ integration {
     name = "KubeVirt ISO"
     slug = "iso"
   }
+  component {
+    type = "builder"
+    name = "KubeVirt Clone"
+    slug = "clone"
+  }
 }

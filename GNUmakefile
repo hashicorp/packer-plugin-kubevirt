@@ -6,8 +6,12 @@ TEST?=$(shell go list ./...)
 HASHICORP_PACKER_PLUGIN_SDK_VERSION?=$(shell go list -m github.com/hashicorp/packer-plugin-sdk | cut -d " " -f2)
 PLUGIN_FQN=$(shell grep -E '^module' <go.mod | sed -E 's/module \s*//')
 SDK_COMMUNICATOR_PARTIALS=cmd/packer-sdc/internal/renderdocs/docs-partials/packer-plugin-sdk/communicator
+# Keep in sync with the golangci-lint version pinned in .github/workflows/go-validate.yml.
+GOLANGCI_LINT_VERSION?=v2.10.1
+GOLANGCI_LINT?=golangci-lint
 
-.PHONY: dev
+.PHONY: build dev test install-packer-sdc plugin-check testacc cluster-up cluster-down \
+	generate fmt lint install-golangci-lint tidy
 
 build:
 	@go build -o ${BINARY}
@@ -19,7 +23,19 @@ dev:
 test:
 	@go test -race -count $(COUNT) $(TEST) -timeout=3m
 
-install-packer-sdc: ## Install packer sofware development command
+fmt:
+	@go fmt ./...
+
+install-golangci-lint:
+	@go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}
+
+lint: install-golangci-lint
+	@$(GOLANGCI_LINT) run ./...
+
+tidy:
+	@go mod tidy
+
+install-packer-sdc:
 	@go install github.com/hashicorp/packer-plugin-sdk/cmd/packer-sdc@${HASHICORP_PACKER_PLUGIN_SDK_VERSION}
 
 plugin-check: install-packer-sdc build
